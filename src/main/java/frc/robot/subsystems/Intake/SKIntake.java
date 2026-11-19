@@ -1,5 +1,9 @@
 package frc.robot.subsystems.Intake;
 
+import com.ctre.phoenix6.CANBus;
+import com.ctre.phoenix6.StatusSignal;
+import com.ctre.phoenix6.configs.CANrangeConfiguration;
+import com.ctre.phoenix6.hardware.CANrange;
 import com.revrobotics.PersistMode;
 import com.revrobotics.ResetMode;
 import com.revrobotics.spark.ClosedLoopSlot;
@@ -9,12 +13,15 @@ import com.revrobotics.spark.SparkLowLevel.MotorType;
 import com.revrobotics.spark.config.SparkFlexConfig;
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
 
+import static frc.robot.Ports.IntakePorts.kIntakeCANrange;
 import static frc.robot.Ports.IntakePorts.kIntakePivotFollower;
 import static frc.robot.Ports.IntakePorts.kIntakePivotMotor;
 import static frc.robot.Ports.IntakePorts.kIntakeRollerMotor;
 
 import org.littletonrobotics.junction.Logger;
 
+import static frc.robot.Konstants.IntakeConstants.kIntakeBallDetectDistance;
+import static frc.robot.Konstants.IntakeConstants.kIntakeBallDetectHysteresis;
 import static frc.robot.Konstants.IntakeConstants.kIntakePivotCurrentLimit;
 import static frc.robot.Konstants.IntakeConstants.kIntakePivotDeployed;
 import static frc.robot.Konstants.IntakeConstants.kIntakePivotGearRatio;
@@ -29,6 +36,7 @@ import static frc.robot.Konstants.IntakeConstants.kIntakePivotStowedAngle;
 import static frc.robot.Konstants.IntakeConstants.kIntakePivotTolerance;
 import static frc.robot.Konstants.IntakeConstants.kIntakeRollerCurrentLimit;
 import static frc.robot.Konstants.IntakeConstants.kIntakeRollerEjectVolts;
+import static frc.robot.Konstants.IntakeConstants.kIntakeRollerFeedVolts;
 import static frc.robot.Konstants.IntakeConstants.kIntakeRollerIntakeVolts;
 
 import edu.wpi.first.wpilibj2.command.Command;
@@ -42,6 +50,10 @@ public class SKIntake extends SubsystemBase {
     SparkFlex intakePivotMotor = new SparkFlex(kIntakePivotMotor.ID, MotorType.kBrushless);
     SparkFlex intakePivotFollower = new SparkFlex(kIntakePivotFollower.ID, MotorType.kBrushless);
 
+    // Distance sensor that sees the ball once it's pulled into the intake
+    CANrange ballSensor = new CANrange(kIntakeCANrange.ID, new CANBus(kIntakeCANrange.bus));
+    StatusSignal<Boolean> ballDetectedSignal = ballSensor.getIsDetected();
+
     SparkFlexConfig rollerConfig = new SparkFlexConfig();
     SparkFlexConfig pivotConfig = new SparkFlexConfig();
     SparkFlexConfig pivotFollowerConfig = new SparkFlexConfig();
@@ -51,6 +63,10 @@ public class SKIntake extends SubsystemBase {
     public boolean isIntakeDeployed = false;
 
     public boolean isIntakeAtTarget = false;
+
+    // Updated every loop in periodic, so commands always see this loop's reading
+    @Getter
+    private boolean hasBall = false;
 
     // Last position the pivot was told to go to (or was left at by manual control) - the hold command keeps it here
     @Getter
@@ -89,6 +105,12 @@ public class SKIntake extends SubsystemBase {
         intakePivotMotor.configure(pivotConfig, ResetMode.kResetSafeParameters, PersistMode.kNoPersistParameters);
         intakePivotFollower.configure(pivotFollowerConfig, ResetMode.kResetSafeParameters, PersistMode.kNoPersistParameters);
 
+        CANrangeConfiguration ballSensorConfig = new CANrangeConfiguration();
+        ballSensorConfig.ProximityParams
+            .withProximityThreshold(kIntakeBallDetectDistance)
+            .withProximityHysteresis(kIntakeBallDetectHysteresis);
+        ballSensor.getConfigurator().apply(ballSensorConfig);
+
         // Robot must be powered on with the intake stowed, so that's where the encoder starts
         intakePivotMotor.getEncoder().setPosition(kIntakePivotStowed);
 
@@ -105,9 +127,26 @@ public class SKIntake extends SubsystemBase {
         intakeRollerMotor.stopMotor();
     }
 
-    /** Runs the roller inward while scheduled, stops it when ended. Keeps holding the pivot meanwhile */
+    /**
+     * Runs the roller inward while scheduled, but stops it once the sensor sees a ball so the ball is held
+     * in the intake. Stops when ended. Keeps holding the pivot meanwhile
+     */
     public Command runRollersIntakeCommand() {
-        return rollerCommand(kIntakeRollerIntakeVolts).withName("Intake Rollers In");
+        return runEnd(
+            () -> {
+                if (hasBall) {
+                    stopIntakeRollers();
+                } else {
+                    runIntakeRollers(kIntakeRollerIntakeVolts);
+                }
+                setPivotPosition(pivotTargetPosition);
+            },
+            this::stopIntakeRollers).withName("Intake Rollers In");
+    }
+
+    /** Runs the roller inward to push the held ball into the launcher, ignoring the ball sensor */
+    public Command feedLauncherCommand() {
+        return rollerCommand(kIntakeRollerFeedVolts).withName("Intake Feed Launcher");
     }
 
     /** Runs the roller outward while scheduled, stops it when ended. Keeps holding the pivot meanwhile */
@@ -191,6 +230,7 @@ public class SKIntake extends SubsystemBase {
     @Override
     public void periodic() {
         isIntakeAtTarget = intakePivotMotor.getClosedLoopController().isAtSetpoint();
+        hasBall = ballDetectedSignal.refresh().getValue();
         logOutputs();
     }
 
@@ -206,6 +246,9 @@ public class SKIntake extends SubsystemBase {
         Logger.recordOutput("Intake Pivot Follower Position", intakePivotFollower.getEncoder().getPosition());
         Logger.recordOutput("Intake Pivot Current", intakePivotMotor.getOutputCurrent());
         Logger.recordOutput("Intake Pivot Follower Current", intakePivotFollower.getOutputCurrent());
+        Logger.recordOutput("Intake Has Ball", hasBall);
+        // Use this to pick kIntakeBallDetectDistance - note the reading with and without a ball in the intake
+        Logger.recordOutput("Intake Ball Sensor Distance", ballSensor.getDistance().getValueAsDouble());
     }
     
 }

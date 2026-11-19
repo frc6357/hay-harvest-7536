@@ -153,6 +153,7 @@ public final class Konstants
         // Roller runs open loop on voltage so speed doesn't drop as the battery sags
         public static final double kIntakeRollerIntakeVolts = 8.0;
         public static final double kIntakeRollerEjectVolts = -6.0;
+        public static final double kIntakeRollerFeedVolts = 8.0; // pushes the held ball up into the launcher
         public static final int kIntakeRollerCurrentLimit = 40; // amps
 
         public static final double kIntakePivotMotorP = 0.3; // starting estimate - tune after gravity volts
@@ -173,6 +174,11 @@ public final class Konstants
         public static final double kIntakePivotGravityVolts = 2.0; // starting estimate, expect ~2.5-3 for 15 lb at 10:1
         public static final double kIntakePivotGearRatio = 10.0; // motor rotations per one full rotation of the arm
         public static final double kIntakePivotStowedAngle = 84.0; // degrees above level when stowed (deployed is 30 above level + 54 of travel)
+
+        // CANrange ball sensor - measured 0.35 m with a ball, 0.40 m empty, so the threshold sits halfway between.
+        // Detects below threshold - hysteresis (0.365), clears above threshold + hysteresis (0.385)
+        public static final double kIntakeBallDetectDistance = 0.375; // meters
+        public static final double kIntakeBallDetectHysteresis = 0.01; // meters, stops the detection flickering at the edge
     }
 
     public static final String kCANivoreName = "SwerveCANivore";

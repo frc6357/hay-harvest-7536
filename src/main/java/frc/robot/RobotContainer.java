@@ -149,7 +149,7 @@ public class RobotContainer {
         buttonBinders.add(new SKTargetPointsBinder());
         buttonBinders.add(new SKVisionBinder(m_visionContainer, m_swerveContainer));
         buttonBinders.add(new SKIntakeBinder(m_intakeContainer));
-        buttonBinders.add(new SK26HayLauncherBinder(m_launcherContainer));
+        buttonBinders.add(new SK26HayLauncherBinder(m_launcherContainer, m_intakeContainer));
         // Traversing through all the binding classes to actually bind the buttons
         for (CommandBinder subsystemGroup : buttonBinders)
         {

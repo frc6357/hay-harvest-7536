@@ -9,7 +9,8 @@ import frc.robot.subsystems.Intake.SKIntake;
 
 /**
  * Bind with whileTrue: deploys the intake (if it isn't already), then runs the rollers inward
- * once the pivot reaches the deployed position. Releasing the button stops the rollers and
+ * once the pivot reaches the deployed position. The rollers stop when the sensor sees a ball, so
+ * it's held in the intake. Releasing the button stops the rollers and
  * leaves the intake deployed (the hold command takes over).
  */
 public class IntakeButtonCommand extends Command {
@@ -38,7 +39,8 @@ public class IntakeButtonCommand extends Command {
             reachedDeployed = true;
         }
 
-        if (reachedDeployed) {
+        // Stop once the sensor sees a ball, so it's held in the intake until the launcher feeds it
+        if (reachedDeployed && !m_intake.isHasBall()) {
             m_intake.runIntakeRollers(kIntakeRollerIntakeVolts);
         } else {
             m_intake.stopIntakeRollers();

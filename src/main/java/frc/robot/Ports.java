@@ -136,6 +136,7 @@ public class Ports
         public static final CANPort kIntakeRollerMotor = new CANPort(50, busName);
         public static final CANPort kIntakePivotMotor = new CANPort(51, busName);
         public static final CANPort kIntakePivotFollower = new CANPort(52, busName);
+        public static final CANPort kIntakeCANrange = new CANPort(5, busName); // set to the CANrange's real ID from Tuner X
     }
 
     public static class LauncherPorts {
