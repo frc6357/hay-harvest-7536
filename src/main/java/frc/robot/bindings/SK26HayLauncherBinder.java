@@ -1,5 +1,6 @@
 package frc.robot.bindings;
 
+import static frc.robot.Ports.OperatorPorts.kRBbutton;
 import static frc.robot.Ports.OperatorPorts.kRTrigger;
 
 import java.util.Optional;
@@ -16,12 +17,14 @@ public class SK26HayLauncherBinder implements CommandBinder {
     Optional<SKIntake> intakeContainer;
 
     Trigger score;
+    Trigger feedOverride;
 
     public SK26HayLauncherBinder(Optional<SK26HayLauncher> launcherContainer, Optional<SKIntake> intakeContainer) {
         this.launcherContainer = launcherContainer;
         this.intakeContainer = intakeContainer;
 
         this.score = kRTrigger.button;
+        this.feedOverride = kRBbutton.button;
     }
 
     @Override
@@ -38,9 +41,12 @@ public class SK26HayLauncherBinder implements CommandBinder {
 
                 // Once both launcher wheels are up to speed, run the intake roller to push the
                 // held ball into the launcher. Keeps feeding until the trigger is released.
+                // Pressing the right bumper while holding the trigger starts feeding right away, for when the
+                // wheels can't reach their target. It's part of this command rather than its own binding, since
+                // a separate feed command would take the intake away from this one and stop the launcher
                 score.whileTrue(
                     launcher.runVelocityFromPrefCommand()
-                        .alongWith(Commands.waitUntil(launcher::atTargetVelocity)
+                        .alongWith(Commands.waitUntil(() -> launcher.atTargetVelocity() || feedOverride.getAsBoolean())
                             .andThen(intake.feedLauncherCommand()))
                         .withName("HayLauncherScore"));
             } else {
