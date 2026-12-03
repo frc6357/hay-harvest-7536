@@ -8,9 +8,9 @@ import edu.wpi.first.wpilibj2.command.Command;
 import frc.robot.subsystems.Intake.SKIntake;
 
 /**
- * Bind with whileTrue: deploys the intake (if it isn't already), then runs the rollers inward
- * once the pivot reaches the deployed position. The rollers stop when the sensor sees a ball, so
- * it's held in the intake. Releasing the button stops the rollers and
+ * Bind with toggleOnTrue: deploys the intake (if it isn't already), then runs the rollers inward
+ * once the pivot reaches the deployed position. The command ends when the sensor sees a ball, so
+ * it's held in the intake. Ending (ball seen or button pressed again) stops the rollers and
  * leaves the intake deployed (the hold command takes over).
  */
 public class IntakeButtonCommand extends Command {
@@ -39,8 +39,10 @@ public class IntakeButtonCommand extends Command {
             reachedDeployed = true;
         }
 
-        // Stop once the sensor sees a ball, so it's held in the intake until the launcher feeds it
-        if (reachedDeployed && !m_intake.isHasBall()) {
+        // Stop once the sensor sees a ball (with a quick reverse kick), so it's held in the intake until the launcher feeds it
+        if (m_intake.isHasBall()) {
+            m_intake.stopRollersForBall();
+        } else if (reachedDeployed) {
             m_intake.runIntakeRollers(kIntakeRollerIntakeVolts);
         } else {
             m_intake.stopIntakeRollers();
@@ -49,7 +51,8 @@ public class IntakeButtonCommand extends Command {
 
     @Override
     public boolean isFinished() {
-        return false;
+        // Wait for the reverse kick to finish before ending, since ending stops the rollers
+        return m_intake.isHasBall() && !m_intake.isBallBraking();
     }
 
     @Override

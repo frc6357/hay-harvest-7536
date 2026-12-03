@@ -34,11 +34,15 @@ import static frc.robot.Konstants.IntakeConstants.kIntakePivotSoftLimitMargin;
 import static frc.robot.Konstants.IntakeConstants.kIntakePivotStowed;
 import static frc.robot.Konstants.IntakeConstants.kIntakePivotStowedAngle;
 import static frc.robot.Konstants.IntakeConstants.kIntakePivotTolerance;
+import static frc.robot.Konstants.IntakeConstants.kIntakeRollerBrakeTime;
+import static frc.robot.Konstants.IntakeConstants.kIntakeRollerBrakeVolts;
 import static frc.robot.Konstants.IntakeConstants.kIntakeRollerCurrentLimit;
 import static frc.robot.Konstants.IntakeConstants.kIntakeRollerEjectVolts;
 import static frc.robot.Konstants.IntakeConstants.kIntakeRollerFeedVolts;
 import static frc.robot.Konstants.IntakeConstants.kIntakeRollerIntakeVolts;
 
+import edu.wpi.first.units.measure.Distance;
+import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import lombok.Getter;
@@ -53,6 +57,7 @@ public class SKIntake extends SubsystemBase {
     // Distance sensor that sees the ball once it's pulled into the intake
     CANrange ballSensor = new CANrange(kIntakeCANrange.ID, new CANBus(kIntakeCANrange.bus));
     StatusSignal<Boolean> ballDetectedSignal = ballSensor.getIsDetected();
+    StatusSignal<Distance> ballDistanceSignal = ballSensor.getDistance();
 
     SparkFlexConfig rollerConfig = new SparkFlexConfig();
     SparkFlexConfig pivotConfig = new SparkFlexConfig();
@@ -68,6 +73,9 @@ public class SKIntake extends SubsystemBase {
     @Getter
     private boolean hasBall = false;
 
+    // When hasBall last went from false to true, so the roller knows how long to brake for
+    private double ballSeenTime = 0.0;
+
     // Last position the pivot was told to go to (or was left at by manual control) - the hold command keeps it here
     @Getter
     private double pivotTargetPosition = kIntakePivotStowed;
@@ -75,7 +83,7 @@ public class SKIntake extends SubsystemBase {
     public SKIntake() {
 
         rollerConfig.inverted(true);
-        rollerConfig.idleMode(IdleMode.kCoast); // let the roller spin down instead of jerking pieces
+        rollerConfig.idleMode(IdleMode.kBrake); // stop the roller quickly once a ball is seen, so it doesn't carry into the launcher
         rollerConfig.smartCurrentLimit(kIntakeRollerCurrentLimit);
 
         pivotConfig.inverted(false);
@@ -128,6 +136,23 @@ public class SKIntake extends SubsystemBase {
     }
 
     /**
+     * Call every loop while holding a ball: runs the roller backward for a moment right after the ball is
+     * seen to stop it carrying into the launcher, then stops the roller
+     */
+    public void stopRollersForBall() {
+        if (isBallBraking()) {
+            runIntakeRollers(kIntakeRollerBrakeVolts);
+        } else {
+            stopIntakeRollers();
+        }
+    }
+
+    /** True while the roller is still doing its reverse kick after a ball was seen */
+    public boolean isBallBraking() {
+        return hasBall && Timer.getFPGATimestamp() - ballSeenTime < kIntakeRollerBrakeTime;
+    }
+
+    /**
      * Runs the roller inward while scheduled, but stops it once the sensor sees a ball so the ball is held
      * in the intake. Stops when ended. Keeps holding the pivot meanwhile
      */
@@ -135,7 +160,7 @@ public class SKIntake extends SubsystemBase {
         return runEnd(
             () -> {
                 if (hasBall) {
-                    stopIntakeRollers();
+                    stopRollersForBall();
                 } else {
                     runIntakeRollers(kIntakeRollerIntakeVolts);
                 }
@@ -230,13 +255,38 @@ public class SKIntake extends SubsystemBase {
     @Override
     public void periodic() {
         isIntakeAtTarget = intakePivotMotor.getClosedLoopController().isAtSetpoint();
-        hasBall = ballDetectedSignal.refresh().getValue();
+        updateHasBall();
         logOutputs();
+    }
+
+    /**
+     * Works out hasBall from the distance reading here instead of trusting the CANrange's own IsDetected,
+     * so it still works if the proximity config didn't get applied at boot. Same threshold and hysteresis:
+     * detects below threshold - hysteresis, clears above threshold + hysteresis
+     */
+    private void updateHasBall() {
+        ballDistanceSignal.refresh();
+        if (!ballDistanceSignal.getStatus().isOK()) {
+            return; // bad/missing reading - keep the last value instead of flickering
+        }
+        double distance = ballDistanceSignal.getValueAsDouble();
+        if (distance < kIntakeBallDetectDistance - kIntakeBallDetectHysteresis) {
+            if (!hasBall) {
+                ballSeenTime = Timer.getFPGATimestamp();
+            }
+            hasBall = true;
+        } else if (distance > kIntakeBallDetectDistance + kIntakeBallDetectHysteresis) {
+            hasBall = false;
+        }
     }
 
     public void logOutputs() {
         Logger.recordOutput("Intake Roller Motor Speed", intakeRollerMotor.getEncoder().getVelocity());
         Logger.recordOutput("Intake Roller Current", intakeRollerMotor.getOutputCurrent());
+        // What the Spark is actually outputting (-1 to 1) - should drop to 0 once Intake Has Ball goes true
+        Logger.recordOutput("Intake Roller Applied Output", intakeRollerMotor.getAppliedOutput());
+        // Which command is using the intake right now, to check the right one is running
+        Logger.recordOutput("Intake Current Command", getCurrentCommand() == null ? "none" : getCurrentCommand().getName());
         Logger.recordOutput("Intake Pivot Position", intakePivotMotor.getEncoder().getPosition());
         Logger.recordOutput("Intake Pivot Target Position", pivotTargetPosition);
         Logger.recordOutput("Intake Pivot Angle", getPivotAngleDegrees());
@@ -248,7 +298,11 @@ public class SKIntake extends SubsystemBase {
         Logger.recordOutput("Intake Pivot Follower Current", intakePivotFollower.getOutputCurrent());
         Logger.recordOutput("Intake Has Ball", hasBall);
         // Use this to pick kIntakeBallDetectDistance - note the reading with and without a ball in the intake
-        Logger.recordOutput("Intake Ball Sensor Distance", ballSensor.getDistance().getValueAsDouble());
+        Logger.recordOutput("Intake Ball Sensor Distance", ballDistanceSignal.getValueAsDouble());
+        // Should say OK - anything else (e.g. RxTimeout) means the code can't reach the CANrange, so check its ID/bus
+        Logger.recordOutput("Intake Ball Sensor Status", ballDistanceSignal.getStatus().toString());
+        // The CANrange's own detection, to compare against Intake Has Ball
+        Logger.recordOutput("Intake Ball Sensor IsDetected", ballDetectedSignal.refresh().getValue());
     }
     
 }

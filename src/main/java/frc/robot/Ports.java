@@ -18,6 +18,7 @@ import static edu.wpi.first.wpilibj.XboxController.Button.kY;
 import static frc.lib.utils.SKTrigger.INPUT_TYPE.AXIS;
 import static frc.lib.utils.SKTrigger.INPUT_TYPE.BUTTON;
 import static frc.lib.utils.SKTrigger.INPUT_TYPE.POV;
+import static frc.robot.Konstants.kCANivoreName;
 
 import edu.wpi.first.wpilibj.GenericHID;
 import frc.lib.utils.CANPort;
@@ -136,7 +137,8 @@ public class Ports
         public static final CANPort kIntakeRollerMotor = new CANPort(50, busName);
         public static final CANPort kIntakePivotMotor = new CANPort(51, busName);
         public static final CANPort kIntakePivotFollower = new CANPort(52, busName);
-        public static final CANPort kIntakeCANrange = new CANPort(5, busName); // set to the CANrange's real ID from Tuner X
+        // CANrange is wired to the CANivore, not the rio bus like the intake motors
+        public static final CANPort kIntakeCANrange = new CANPort(6, kCANivoreName); // set to the CANrange's real ID from Tuner X
     }
 
     public static class LauncherPorts {

@@ -153,8 +153,12 @@ public final class Konstants
         // Roller runs open loop on voltage so speed doesn't drop as the battery sags
         public static final double kIntakeRollerIntakeVolts = 8.0;
         public static final double kIntakeRollerEjectVolts = -6.0;
-        public static final double kIntakeRollerFeedVolts = 8.0; // pushes the held ball up into the launcher
+        public static final double kIntakeRollerFeedVolts = 4.0; // pushes the held ball up into the launcher
         public static final int kIntakeRollerCurrentLimit = 40; // amps
+        // When the sensor first sees a ball, briefly run the roller backward to kill its momentum, then stop.
+        // Raise the volts or time if the ball still carries into the launcher, lower them if it gets pushed back out
+        public static final double kIntakeRollerBrakeVolts = -4.0;
+        public static final double kIntakeRollerBrakeTime = 0.1; // seconds
 
         public static final double kIntakePivotMotorP = 0.3; // starting estimate - tune after gravity volts
         public static final double kIntakePivotMotorI = 0.0;
@@ -175,10 +179,10 @@ public final class Konstants
         public static final double kIntakePivotGearRatio = 10.0; // motor rotations per one full rotation of the arm
         public static final double kIntakePivotStowedAngle = 84.0; // degrees above level when stowed (deployed is 30 above level + 54 of travel)
 
-        // CANrange ball sensor - measured 0.35 m with a ball, 0.40 m empty, so the threshold sits halfway between.
-        // Detects below threshold - hysteresis (0.365), clears above threshold + hysteresis (0.385)
-        public static final double kIntakeBallDetectDistance = 0.375; // meters
-        public static final double kIntakeBallDetectHysteresis = 0.01; // meters, stops the detection flickering at the edge
+        // CANrange ball sensor - measured 0.80 m with a ball (empty reading not measured yet - must be above 0.87).
+        // Detects below threshold - hysteresis (0.83), clears above threshold + hysteresis (0.87)
+        public static final double kIntakeBallDetectDistance = 0.25; // meters
+        public static final double kIntakeBallDetectHysteresis = 0.02; // meters, stops the detection flickering at the edge
     }
 
     public static final String kCANivoreName = "SwerveCANivore";

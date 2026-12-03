@@ -393,5 +393,9 @@ public class SK26HayLauncher extends SubsystemBase {
         // Health
         Logger.recordOutput("HayLauncher/Bottom Current (A)", bottomMotor.getOutputCurrent());
         Logger.recordOutput("HayLauncher/Top Current (A)", topMotor.getOutputCurrent());
+        // Fraction of full power the Spark is sending (-1 to 1). Near 1 and still slow = the motor can't go faster;
+        // well below 1 = the control gains aren't asking for enough
+        Logger.recordOutput("HayLauncher/Bottom Applied Output", bottomMotor.getAppliedOutput());
+        Logger.recordOutput("HayLauncher/Top Applied Output", topMotor.getAppliedOutput());
     }
 }

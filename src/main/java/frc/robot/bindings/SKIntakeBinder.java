@@ -40,7 +40,7 @@ public class SKIntakeBinder implements CommandBinder {
             SKIntake m_intake = m_intakeContainer.get();
 
             // Hold to deploy the intake and run the rollers in
-            runIntake.whileTrue(new IntakeButtonCommand(m_intake).withName("IntakeButton"));
+            runIntake.toggleOnTrue(new IntakeButtonCommand(m_intake).withName("IntakeButton"));
 
             // Press to stop the rollers and bring the intake back to stowed
             stowIntake.onTrue(new StowIntakeCommand(m_intake).withName("StowIntake"));
